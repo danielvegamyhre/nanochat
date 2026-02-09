@@ -44,7 +44,13 @@ parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('d
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
 # FP8 training
 parser.add_argument("--fp8", action="store_true", help="enable FP8 training (requires H100+ GPU and torchao)")
-parser.add_argument("--fp8-recipe", type=str, default="tensorwise", choices=["rowwise", "tensorwise"], help="FP8 scaling recipe: tensorwise (faster, recommended) or rowwise (more accurate but slower)")
+parser.add_argument("--fp8-recipe", type=str, default="tensorwise",
+    choices=["rowwise", "tensorwise", "rowwise_with_gw_hp"],
+    help="FP8 scaling recipe: "
+         "\"tensorwise\" (faster, recommended), "
+         "\"rowwise\" (more accurate but slower), or "
+         "\"rowwise_with_gw_hp\" (forward output and dgrad use fp8 rowwise, wgrad uses original precision; "
+         "useful for more accurate weight gradients and smaller shapes with a small N dimension where fp8 rowwise is less performant)")
 # Model architecture
 parser.add_argument("--depth", type=int, default=20, help="depth of the Transformer model")
 parser.add_argument("--aspect-ratio", type=int, default=64, help="model_dim = depth * aspect_ratio")
