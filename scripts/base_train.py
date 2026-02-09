@@ -51,6 +51,7 @@ parser.add_argument("--fp8-recipe", type=str, default="tensorwise",
          "\"rowwise\" (more accurate but slower), or "
          "\"rowwise_with_gw_hp\" (forward output and dgrad use fp8 rowwise, wgrad uses original precision; "
          "useful for more accurate weight gradients and smaller shapes with a small N dimension where fp8 rowwise is less performant)")
+parser.add_argument("--fp8-filter-fqns", type=str, default="", help="comma-separated list of FQN substrings to exclude from FP8 conversion")
 # Model architecture
 parser.add_argument("--depth", type=int, default=20, help="depth of the Transformer model")
 parser.add_argument("--aspect-ratio", type=int, default=64, help="model_dim = depth * aspect_ratio")
@@ -175,12 +176,18 @@ if args.fp8:
         import torch.nn as nn
 
         # Filter: only convert layers with dimensions divisible by 16 (FP8 hardware requirement)
+        fp8_filter_fqns = [s.strip() for s in args.fp8_filter_fqns.split(",") if s.strip()]
+
         def fp8_module_filter(mod: nn.Module, fqn: str) -> bool:
             if not isinstance(mod, nn.Linear):
                 return False
             # FP8 requires both in_features and out_features divisible by 16
             if mod.in_features % 16 != 0 or mod.out_features % 16 != 0:
                 return False
+            # Exclude modules whose FQN contains any of the filter substrings
+            for filter_fqn in fp8_filter_fqns:
+                if filter_fqn in fqn:
+                    return False
             return True
 
         fp8_config = Float8LinearConfig.from_recipe_name(args.fp8_recipe)
