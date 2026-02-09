@@ -81,6 +81,8 @@ parser.add_argument("--eval-every", type=int, default=250, help="evaluate val bp
 parser.add_argument("--eval-tokens", type=int, default=40*524288, help="number of tokens to evaluate val loss on")
 parser.add_argument("--core-metric-every", type=int, default=2000, help="evaluate CORE metric every N steps (-1 = disable)")
 parser.add_argument("--core-metric-max-per-task", type=int, default=500, help="examples per task for CORE metric")
+parser.add_argument("--core-metric-threshold", type=float, default=-1.0,
+    help="stop training early when CORE metric meets or exceeds this threshold (-1 = disable)")
 parser.add_argument("--sample-every", type=int, default=2000, help="sample from model every N steps (-1 = disable)")
 parser.add_argument("--save-every", type=int, default=-1, help="save checkpoints every N steps (-1 = only at end)")
 # Output
@@ -420,6 +422,7 @@ while True:
     # use the original uncompiled model because the inputs keep changing shape
     # disable FP8 for evaluation to use BF16 for more consistent/accurate results
     results = {}
+    core_threshold_reached = False
     if args.core_metric_every > 0 and (last_step or (step > 0 and step % args.core_metric_every == 0)):
         model.eval()
         with disable_fp8(orig_model), autocast_ctx:
@@ -431,6 +434,10 @@ while True:
             "core_metric": results["core_metric"],
             "centered_results": results["centered_results"],
         })
+        # Check if we've reached the CORE metric threshold for early stopping
+        if args.core_metric_threshold > 0 and results["core_metric"] >= args.core_metric_threshold:
+            print0(f"CORE metric {results['core_metric']:.4f} >= threshold {args.core_metric_threshold:.4f}, stopping training early")
+            core_threshold_reached = True
         model.train()
 
     # once in a while: sample from the model (only on master process)
@@ -479,7 +486,7 @@ while True:
         )
 
     # termination conditions (TODO: possibly also add loss explosions etc.)
-    if last_step:
+    if last_step or core_threshold_reached:
         break
 
     # -------------------------------------------------------------------------
